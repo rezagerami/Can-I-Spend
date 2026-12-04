@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Can I Spend">
+<meta name="theme-color" content="#0b4f8a">
+<title>Can I Spend?</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+/* VOICE: calm, exact, a pocket ledger that answers one question honestly.
+   IDEA: a bank passbook page: income in, bills out, one balance line ruled under it.
+   PICTURE: the live "left to spend" figure with a fill bar of the month's money used, plus the ask box.
+   COLOUR and TYPE: white paper, ink #10131a, prussian #0b4f8a for money left, carmine #c1121f for short. Georgia (built into iPhone, nothing downloaded).
+   LAYOUT: one phone column; balance + ask on top, then tabs for income / expenses / settings. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaef);--mute:light-dark(#5b6170,#9aa1b0);
+--line:light-dark(#e3e5ea,#262b35);--card:light-dark(#f6f7f9,#171b22);--blue:light-dark(#0b4f8a,#6fb0ee);--red:light-dark(#c1121f,#ff6b72);--blueT:light-dark(#e6eef7,#13263a);--redT:light-dark(#fbe9ea,#3a161a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,'Times New Roman',serif;overflow-x:clip}
+.wrap{max-width:560px;margin:0 auto;padding:16px max(4vw,14px) 90px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+h1{font-size:20px;font-weight:600;margin:0}
+.mon{display:flex;align-items:center;gap:4px}
+.mon b{font-weight:600;min-width:7.5em;text-align:center;white-space:nowrap}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+.ib{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+.hero{background:var(--blue);color:#fff;border-radius:18px;padding:20px;margin-bottom:14px}
+.hero.neg{background:var(--red)}
+.hero small{opacity:.85;font-size:14px}
+.big{font-size:clamp(40px,12vw,56px);font-weight:600;line-height:1.05;margin:4px 0 12px;white-space:nowrap}
+.bar{height:10px;border-radius:5px;background:rgba(255,255,255,.28);overflow:hidden}
+.bar i{display:block;height:100%;background:#fff;border-radius:5px;transition:width .4s}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px;font-size:14px}
+.sum span{display:block;opacity:.85;font-size:13px}.sum b{font-weight:600;white-space:nowrap}
+.ask{border:2px solid var(--ink);border-radius:18px;padding:16px;margin-bottom:18px}
+.ask h2{font-size:18px;margin:0 0 10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+input,select{height:48px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 12px;flex:1 1 120px}
+input:focus,select:focus,button:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+.btn{height:48px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);padding:0 18px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.sec{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.ans{margin-top:12px;border-radius:12px;padding:12px 14px;font-size:17px;display:none}
+.ans.yes{display:block;background:var(--blueT);color:var(--blue)}.ans.no{display:block;background:var(--redT);color:var(--red)}
+.ans b{font-weight:600}
+.ans .btn{margin-top:10px;height:44px;font-size:15px}
+.tabs{display:flex;border-bottom:1px solid var(--line);margin-bottom:12px}
+.tabs button{flex:1;height:48px;background:none;border:0;border-bottom:3px solid transparent;cursor:pointer;color:var(--mute)}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--ink);font-weight:600}
+.add{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px;margin-bottom:8px}
+.add .full{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+label.ck{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--mute);min-height:44px;flex:1}
+label.ck input{width:22px;height:22px;flex:none}
+h3{font-size:14px;color:var(--mute);font-weight:400;margin:18px 0 4px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);min-height:54px}
+li .n{flex:1;overflow-wrap:anywhere}li .n em{font-style:normal;font-size:13px;color:var(--mute);display:block}
+li .a{white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
+li .x{width:44px;height:44px;border:0;background:none;color:var(--mute);font-size:22px;cursor:pointer}
+.empty{color:var(--mute);font-size:15px;padding:12px 0}
+.tot{display:flex;justify-content:space-between;font-weight:600;padding:10px 0}
+.set label{display:block;margin:14px 0 6px;font-size:15px}
+.note{font-size:13px;color:var(--mute);margin-top:18px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:none;align-items:center;gap:12px;max-width:92vw}
+.toast.on{display:flex}.toast button{background:none;border:0;color:var(--bg);font-weight:600;height:40px;padding:0 10px;cursor:pointer;text-decoration:underline}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Can I Spend?</h1>
+    <div class="mon"><button class="ib" id="prev" aria-label="Previous month">‹</button><b id="mlabel">…</b><button class="ib" id="next" aria-label="Next month">›</button></div>
+  </header>
+
+  <section class="hero" id="hero">
+    <small>Left to spend this month</small>
+    <div class="big" id="left">—</div>
+    <div class="bar"><i id="fill" style="width:0"></i></div>
+    <div class="sum">
+      <div><span>Income</span><b id="sIn">—</b></div>
+      <div><span>Expenses</span><b id="sOut">—</b></div>
+      <div><span>Kept aside</span><b id="sBuf">—</b></div>
+    </div>
+  </section>
+
+  <section class="ask">
+    <h2>Do I have enough for…</h2>
+    <form class="row" id="askF">
+      <input id="askAmt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Amount" aria-label="Amount you want to spend" required>
+      <input id="askWhat" type="text" placeholder="What for (optional)" aria-label="What for">
+      <button class="btn" type="submit">Check</button>
+    </form>
+    <div class="ans" id="ans" role="status"></div>
+  </section>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" data-t="in" aria-selected="true">Money in</button>
+    <button role="tab" data-t="out" aria-selected="false">Expenses</button>
+    <button role="tab" data-t="set" aria-selected="false">Settings</button>
+  </div>
+
+  <section id="pane"></section>
+  <p class="note" id="store">Loading your data…</p>
+</div>
+<div class="toast" id="toast"><span id="tmsg"></span><button id="undo">Undo</button></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const now=new Date();
+let cur=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+let tab='in';
+let S={currency:'$',buffer:0,recurring:{in:[],out:[]},months:{}};
+let ref=null,lastDel=null,toastT=null;
+
+const money=v=>{const n=Math.round(v*100)/100;const s=Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});return (n<0?'−':'')+S.currency+s};
+const M=k=>S.months[k]||(S.months[k]={in:[],out:[]});
+const sum=a=>a.reduce((t,x)=>t+(+x.amt||0),0);
+const mName=k=>{const [y,m]=k.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString(undefined,{month:'long',year:'numeric'})};
+const shift=d=>{const [y,m]=cur.split('-').map(Number);const t=new Date(y,m-1+d,1);cur=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0');$('ans').className='ans';render()};
+
+function totals(){
+  const m=M(cur);
+  const inc=sum(S.recurring.in)+sum(m.in), out=sum(S.recurring.out)+sum(m.out), buf=+S.buffer||0;
+  return {inc,out,buf,left:inc-out-buf};
+}
+
+function render(){
+  $('mlabel').textContent=mName(cur);
+  const t=totals();
+  $('left').textContent=money(t.left);
+  $('hero').classList.toggle('neg',t.left<0);
+  $('sIn').textContent=money(t.inc);$('sOut').textContent=money(t.out);$('sBuf').textContent=money(t.buf);
+  $('fill').style.width=(t.inc>0?Math.min(100,Math.max(0,(t.out+t.buf)/t.inc*100)):0)+'%';
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
+  $('pane').innerHTML=tab==='set'?setPane():listPane(tab);
+}
+
+function item(x,kind,where){
+  return `<li><span class="n">${esc(x.name||'Untitled')}${where==='r'?'<em>Every month</em>':''}</span><span class="a">${esc(money(+x.amt||0))}</span><button class="x" aria-label="Delete ${esc(x.name||'item')}" data-del="${where}|${kind}|${esc(x.id)}">×</button></li>`;
+}
+function listPane(kind){
+  const m=M(cur),rec=S.recurring[kind],one=m[kind];
+  const isIn=kind==='in';
+  return `<form class="add" id="addF">
+    <input id="nName" type="text" placeholder="${isIn?'Source (e.g. Client A)':'Expense (e.g. Rent)'}" aria-label="Name" required>
+    <input id="nAmt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Amount" aria-label="Amount" required>
+    <div class="full"><label class="ck"><input type="checkbox" id="nRec">Repeats every month</label><button class="btn" type="submit">Add ${isIn?'income':'expense'}</button></div>
+  </form>
+  <h3>Every month</h3>
+  <ul>${rec.length?rec.map(x=>item(x,kind,'r')).join(''):`<li class="empty">Nothing recurring yet${isIn?' — add your regular pay here.':' — add rent, phone, insurance here.'}</li>`}</ul>
+  <h3>Only in ${esc(mName(cur))}</h3>
+  <ul>${one.length?one.map(x=>item(x,kind,'m')).join(''):'<li class="empty">Nothing extra this month.</li>'}</ul>
+  <div class="tot"><span>Total ${isIn?'money in':'expenses'}</span><span>${esc(money(sum(rec)+sum(one)))}</span></div>`;
+}
+function setPane(){
+  return `<div class="set">
+    <label for="cur">Currency symbol</label>
+    <select id="cur">${['$','€','£','CA$','A$','₹','¥','﷼','AED '].map(c=>`<option ${c===S.currency?'selected':''}>${esc(c)}</option>`).join('')}</select>
+    <label for="buf">Keep aside every month (savings or safety cushion)</label>
+    <input id="buf" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(+S.buffer||0)}">
+    <p class="note">The answer to "Do I have enough" never dips into this amount.</p>
+    <label>Backup</label>
+    <div class="row"><button class="btn" type="button" id="exp">Save backup file</button><button class="btn sec" type="button" id="imp">Restore from backup</button></div>
+    <input type="file" id="impF" accept=".json,application/json" hidden>
+    <p class="note">Your data lives only on this phone. Save a backup now and then (to Files, iCloud Drive or email it to yourself) so you never lose it.</p>
+  </div>`;
+}
+
+function add(kind,name,amt,rec){
+  const x={id:uid(),name:name.trim(),amt:Math.round(amt*100)/100};
+  (rec?S.recurring[kind]:M(cur)[kind]).push(x);save();render();
+}
+
+/* events */
+$('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);
+document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;render()}};
+$('pane').addEventListener('submit',e=>{
+  if(e.target.id!=='addF')return;e.preventDefault();
+  const a=parseFloat($('nAmt').value);if(!(a>0))return;
+  add(tab,$('nName').value,a,$('nRec').checked);
+  const n=$('nName');if(n)n.focus();
+});
+$('pane').addEventListener('click',e=>{
+  const b=e.target.closest('[data-del]');if(!b)return;
+  const [w,k,id]=b.dataset.del.split('|');
+  const arr=w==='r'?S.recurring[k]:M(cur)[k];const i=arr.findIndex(x=>x.id===id);if(i<0)return;
+  lastDel={arr,i,x:arr.splice(i,1)[0]};save();render();
+  $('undo').onclick=undoDel;$('tmsg').textContent='Deleted '+(lastDel.x.name||'item');$('toast').classList.add('on');
+  clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('on'),5000);
+});
+const undoDel=()=>{if(lastDel){lastDel.arr.splice(lastDel.i,0,lastDel.x);lastDel=null;save();render()}$('toast').classList.remove('on')};
+$('undo').onclick=undoDel;
+$('pane').addEventListener('change',e=>{
+  if(e.target.id==='cur'){S.currency=e.target.value;save();render()}
+  if(e.target.id==='buf'){S.buffer=Math.max(0,parseFloat(e.target.value)||0);save();render()}
+});
+$('askF').onsubmit=e=>{
+  e.preventDefault();
+  const a=parseFloat($('askAmt').value);if(!(a>0))return;
+  const what=$('askWhat').value.trim(),t=totals(),after=t.left-a,el=$('ans');
+  if(after>=0){
+    el.className='ans yes';
+    el.innerHTML=`<b>Yes, you can.</b> You have ${esc(money(t.left))} left this month. After spending ${esc(money(a))}${what?' on '+esc(what):''} you'd still have <b>${esc(money(after))}</b>.<br><button class="btn" id="spend">Add it as an expense</button>`;
+  }else{
+    el.className='ans no';
+    el.innerHTML=t.left<=0
+      ?`<b>No, you can't.</b> You have nothing left to spend this month${t.left<0?' — you are already '+esc(money(-t.left))+' over':''}.`
+      :`<b>No, you can't.</b> You only have ${esc(money(t.left))} left this month — you'd be <b>${esc(money(-after))} short</b>.`;
+  }
+  const s=$('spend');if(s)s.onclick=()=>{add('out',what||'Spending',a,false);el.className='ans';$('askF').reset()};
+};
+
+/* storage: this device only */
+const KEY='canispend';
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));$('store').textContent='Saved on this phone. Last change '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+'.'}catch(e){$('store').textContent="Couldn't save — storage is full or blocked. Save a backup in Settings."}}
+function merge(d){
+  if(!d||typeof d!=='object')return false;
+  S={currency:typeof d.currency==='string'?d.currency:'$',buffer:+d.buffer||0,
+     recurring:{in:Array.isArray(d.recurring?.in)?d.recurring.in:[],out:Array.isArray(d.recurring?.out)?d.recurring.out:[]},
+     months:d.months&&typeof d.months==='object'?d.months:{}};
+  return true;
+}
+try{const l=localStorage.getItem(KEY);if(l)merge(JSON.parse(l))}catch(e){}
+render();
+$('store').textContent='Saved on this phone only — no account, works offline.';
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+
+$('pane').addEventListener('click',async e=>{
+  if(e.target.id==='imp'){$('impF').click();return}
+  if(e.target.id!=='exp')return;
+  const d=new Date(),name='can-i-spend-backup-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.json';
+  const blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});
+  try{
+    const f=new File([blob],name,{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Can I Spend backup'});return}
+  }catch(err){if(err&&err.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+});
+$('pane').addEventListener('change',e=>{
+  if(e.target.id!=='impF'||!e.target.files[0])return;
+  const r=new FileReader();
+  r.onload=()=>{
+    let ok=false;const old=JSON.stringify(S);
+    try{ok=merge(JSON.parse(r.result))}catch(err){}
+    if(ok){save();render();$('tmsg').textContent='Backup restored';lastDel=null;$('toast').classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('on'),4000);
+      $('undo').onclick=()=>{merge(JSON.parse(old));save();render();$('toast').classList.remove('on');$('undo').onclick=undoDel}}
+    else{$('store').textContent="That file isn't a Can I Spend backup."}
+  };
+  r.readAsText(e.target.files[0]);
+});
+if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+}
+</script>
+</body>
+</html>
