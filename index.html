@@ -62,6 +62,9 @@ li .a{white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
 li .x{width:44px;height:44px;border:0;background:none;color:var(--mute);font-size:22px;cursor:pointer}
 .empty{color:var(--mute);font-size:15px;padding:12px 0}
 .tot{display:flex;justify-content:space-between;font-weight:600;padding:10px 0}
+.lab{font-size:14px;color:var(--mute);align-self:end}
+.opt{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.opt input{flex:1 1 90px}.opt .lab{flex:1 0 100%}
+.opt[hidden]{display:none}
 .set label{display:block;margin:14px 0 6px;font-size:15px}
 .note{font-size:13px;color:var(--mute);margin-top:18px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:none;align-items:center;gap:12px;max-width:92vw}
@@ -122,12 +125,36 @@ let ref=null,lastDel=null,toastT=null;
 const money=v=>{const n=Math.round(v*100)/100;const s=Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});return (n<0?'−':'')+S.currency+s};
 const M=k=>S.months[k]||(S.months[k]={in:[],out:[]});
 const sum=a=>a.reduce((t,x)=>t+(+x.amt||0),0);
+const pd=s=>{const [y,m,d]=String(s||'').split('-').map(Number);return y&&m&&d?Date.UTC(y,m-1,d):null};
+const ord=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th');
+/* how many times a repeating item lands in month k ("YYYY-MM") */
+function times(x,k){
+  const f=x.freq||'monthly';
+  if(f==='monthly')return 1;
+  if(f==='twice')return 2;
+  const step=f==='weekly'?7:14,a=pd(x.start);if(a==null)return f==='weekly'?4:2;
+  const [y,m]=k.split('-').map(Number),D=864e5,first=Date.UTC(y,m-1,1),last=Date.UTC(y,m,0);
+  let n=Math.ceil((first-a)/D/step),c=0;
+  for(let t=a+n*step*D;t<=last;t+=step*D)if(t>=first)c++;
+  return c;
+}
+function dates(x,k){
+  const f=x.freq||'monthly',[y,m]=k.split('-').map(Number),dim=new Date(y,m,0).getDate();
+  if(f==='monthly')return x.d1?'on the '+ord(Math.min(x.d1,dim)):'once a month';
+  if(f==='twice')return 'on the '+ord(Math.min(x.d1||1,dim))+' & '+ord(Math.min(x.d2||15,dim));
+  const step=f==='weekly'?7:14,a=pd(x.start);if(a==null)return '';
+  const D=864e5,first=Date.UTC(y,m-1,1),last=Date.UTC(y,m,0),out=[];
+  let n=Math.ceil((first-a)/D/step);
+  for(let t=a+n*step*D;t<=last;t+=step*D)if(t>=first)out.push(new Date(t).getUTCDate());
+  return out.length?'on '+out.map(ord).join(', '):'none this month';
+}
+const rsum=(a,k)=>a.reduce((t,x)=>t+(+x.amt||0)*times(x,k),0);
 const mName=k=>{const [y,m]=k.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString(undefined,{month:'long',year:'numeric'})};
 const shift=d=>{const [y,m]=cur.split('-').map(Number);const t=new Date(y,m-1+d,1);cur=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0');$('ans').className='ans';render()};
 
 function totals(){
   const m=M(cur);
-  const inc=sum(S.recurring.in)+sum(m.in), out=sum(S.recurring.out)+sum(m.out), buf=+S.buffer||0;
+  const inc=rsum(S.recurring.in,cur)+sum(m.in), out=rsum(S.recurring.out,cur)+sum(m.out), buf=+S.buffer||0;
   return {inc,out,buf,left:inc-out-buf};
 }
 
@@ -140,24 +167,39 @@ function render(){
   $('fill').style.width=(t.inc>0?Math.min(100,Math.max(0,(t.out+t.buf)/t.inc*100)):0)+'%';
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
   $('pane').innerHTML=tab==='set'?setPane():listPane(tab);
+  if(tab!=='set'){$('nFreq').value=lastFreq[tab];showOpts()}
 }
 
+const FN={monthly:'Monthly',twice:'Twice a month',biweekly:'Every 2 weeks',weekly:'Every week'};
 function item(x,kind,where){
-  return `<li><span class="n">${esc(x.name||'Untitled')}${where==='r'?'<em>Every month</em>':''}</span><span class="a">${esc(money(+x.amt||0))}</span><button class="x" aria-label="Delete ${esc(x.name||'item')}" data-del="${where}|${kind}|${esc(x.id)}">×</button></li>`;
+  let sub='',amt=+x.amt||0,shown=money(amt);
+  if(where==='r'){const n=times(x,cur);sub=`<em>${esc(FN[x.freq||'monthly'])} · ${esc(dates(x,cur))}${n>1?' · '+esc(money(amt))+' each':''}</em>`;shown=money(amt*n)}
+  return `<li><span class="n">${esc(x.name||'Untitled')}${sub}</span><span class="a">${esc(shown)}</span><button class="x" aria-label="Delete ${esc(x.name||'item')}" data-del="${where}|${kind}|${esc(x.id)}">×</button></li>`;
 }
 function listPane(kind){
   const m=M(cur),rec=S.recurring[kind],one=m[kind];
   const isIn=kind==='in';
   return `<form class="add" id="addF">
     <input id="nName" type="text" placeholder="${isIn?'Source (e.g. Client A)':'Expense (e.g. Rent)'}" aria-label="Name" required>
-    <input id="nAmt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Amount" aria-label="Amount" required>
-    <div class="full"><label class="ck"><input type="checkbox" id="nRec">Repeats every month</label><button class="btn" type="submit">Add ${isIn?'income':'expense'}</button></div>
+    <input id="nAmt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Amount" aria-label="Amount each time" required>
+    <label class="lab full" for="nFreq">How often</label>
+    <select id="nFreq" class="full">
+      <option value="once">Only this month (one time)</option>
+      <option value="monthly">Once a month</option>
+      <option value="twice">Twice a month (2 set days)</option>
+      <option value="biweekly">Every 2 weeks</option>
+      <option value="weekly">Every week</option>
+    </select>
+    <div class="full opt" id="oDay" hidden><label class="lab" for="nD1">Day of month</label><input id="nD1" type="number" inputmode="numeric" min="1" max="31" placeholder="e.g. 1"></div>
+    <div class="full opt" id="oTwice" hidden><label class="lab">On days</label><input id="nT1" type="number" inputmode="numeric" min="1" max="31" value="1" aria-label="First day"><span>and</span><input id="nT2" type="number" inputmode="numeric" min="1" max="31" value="15" aria-label="Second day"></div>
+    <div class="full opt" id="oStart" hidden><label class="lab" for="nStart">One date it happens</label><input id="nStart" type="date"></div>
+    <div class="full"><button class="btn" type="submit">Add ${isIn?'income':'expense'}</button></div>
   </form>
-  <h3>Every month</h3>
+  <h3>Repeating</h3>
   <ul>${rec.length?rec.map(x=>item(x,kind,'r')).join(''):`<li class="empty">Nothing recurring yet${isIn?' — add your regular pay here.':' — add rent, phone, insurance here.'}</li>`}</ul>
   <h3>Only in ${esc(mName(cur))}</h3>
   <ul>${one.length?one.map(x=>item(x,kind,'m')).join(''):'<li class="empty">Nothing extra this month.</li>'}</ul>
-  <div class="tot"><span>Total ${isIn?'money in':'expenses'}</span><span>${esc(money(sum(rec)+sum(one)))}</span></div>`;
+  <div class="tot"><span>Total ${isIn?'money in':'expenses'}</span><span>${esc(money(rsum(rec,cur)+sum(one)))}</span></div>`;
 }
 function setPane(){
   return `<div class="set">
@@ -173,9 +215,16 @@ function setPane(){
   </div>`;
 }
 
-function add(kind,name,amt,rec){
+function add(kind,name,amt,freq,extra){
   const x={id:uid(),name:name.trim(),amt:Math.round(amt*100)/100};
-  (rec?S.recurring[kind]:M(cur)[kind]).push(x);save();render();
+  if(freq&&freq!=='once'){Object.assign(x,{freq},extra||{});S.recurring[kind].push(x)}else M(cur)[kind].push(x);
+  save();render();
+}
+const lastFreq={in:'once',out:'once'};
+function showOpts(){
+  const f=$('nFreq');if(!f)return;
+  $('oDay').hidden=f.value!=='monthly';$('oTwice').hidden=f.value!=='twice';
+  $('oStart').hidden=!(f.value==='biweekly'||f.value==='weekly');
 }
 
 /* events */
@@ -184,7 +233,12 @@ document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('button');i
 $('pane').addEventListener('submit',e=>{
   if(e.target.id!=='addF')return;e.preventDefault();
   const a=parseFloat($('nAmt').value);if(!(a>0))return;
-  add(tab,$('nName').value,a,$('nRec').checked);
+  const f=$('nFreq').value,cl=v=>Math.min(31,Math.max(1,parseInt(v)||1));let ex={};
+  if(f==='monthly'&&$('nD1').value)ex={d1:cl($('nD1').value)};
+  if(f==='twice')ex={d1:cl($('nT1').value),d2:cl($('nT2').value)};
+  if(f==='biweekly'||f==='weekly'){if(!$('nStart').value){$('nStart').focus();$('nStart').reportValidity&&($('nStart').required=true,$('nStart').reportValidity());return}ex={start:$('nStart').value}}
+  lastFreq[tab]=f;add(tab,$('nName').value,a,f,ex);
+  $('nFreq').value=f;showOpts();
   const n=$('nName');if(n)n.focus();
 });
 $('pane').addEventListener('click',e=>{
@@ -198,6 +252,7 @@ $('pane').addEventListener('click',e=>{
 const undoDel=()=>{if(lastDel){lastDel.arr.splice(lastDel.i,0,lastDel.x);lastDel=null;save();render()}$('toast').classList.remove('on')};
 $('undo').onclick=undoDel;
 $('pane').addEventListener('change',e=>{
+  if(e.target.id==='nFreq'){lastFreq[tab]=e.target.value;showOpts()}
   if(e.target.id==='cur'){S.currency=e.target.value;save();render()}
   if(e.target.id==='buf'){S.buffer=Math.max(0,parseFloat(e.target.value)||0);save();render()}
 });
