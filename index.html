@@ -30,15 +30,27 @@ button,input,select{font:inherit;font-size:16px;color:inherit}
 .ib{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
 .hero{background:var(--blue);color:#fff;border-radius:18px;padding:20px;margin-bottom:14px}
 .hero.neg{background:var(--red)}
+.advl{list-style:disc;padding-left:20px;font-size:15px}.advl li{display:list-item;border:0;min-height:0;margin:6px 0}
 .pbar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:10px}.pbar i{display:block;height:100%;background:var(--blue)}
 .warn{color:var(--red)!important}
 li .n em+em{margin-top:2px}
 .tabs button{font-size:15px}
+.htop{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+.hmain{flex:1}.hmain small{display:block}
+#heroS{font-size:13px;opacity:.85;margin-top:-6px}
+.pred{flex:none;width:128px;background:rgba(255,255,255,.95);color:#10131a;border-radius:12px;padding:8px 10px;font-size:12px;line-height:1.25;display:flex;flex-direction:column}
+.pred b{font-size:17px;font-weight:600;margin:2px 0;white-space:nowrap}.pred b.neg{color:#c1121f}.pred .pe{margin-top:6px;border-top:1px solid #e3e5ea;padding-top:6px}
+#pNextD{color:#5b6170;font-size:11px}
+li .cb{flex:none;width:44px;height:54px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+li .cb input{width:24px;height:24px;margin:0;accent-color:var(--blue);flex:none}
+li.ok .n,li.ok .a{color:var(--mute)}
+.due p{align-items:center}.due p input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--blue)}
+.due .late{color:var(--red)}
 .hl{display:block;margin-top:12px;background:rgba(255,255,255,.16);border:0;border-radius:10px;color:#fff;font-size:14px;padding:10px 12px;width:100%;text-align:left;cursor:pointer;min-height:44px}
 .balbox{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:8px}.balbox h2{font-size:17px;margin:0 0 4px}
 .chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}.chk input{width:22px;height:22px;flex:none}
 .hero small{opacity:.85;font-size:14px}
-.big{font-size:clamp(40px,12vw,56px);font-weight:600;line-height:1.05;margin:4px 0 12px;white-space:nowrap}
+.big{font-size:clamp(32px,10vw,50px);font-weight:600;line-height:1.05;margin:4px 0 12px;white-space:nowrap}
 .bar{height:10px;border-radius:5px;background:rgba(255,255,255,.28);overflow:hidden}
 .bar i{display:block;height:100%;background:#fff;border-radius:5px;transition:width .4s}
 .sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px;font-size:14px}
@@ -100,13 +112,14 @@ li .ed:hover .n{text-decoration:underline}
   </header>
 
   <section class="hero" id="hero">
-    <small id="heroL">Left to spend this month</small>
-    <div class="big" id="left">—</div>
-    <div class="bar"><i id="fill" style="width:0"></i></div>
+    <div class="htop">
+      <div class="hmain"><small id="heroL">Your money now</small><div class="big" id="left">—</div><small id="heroS"></small></div>
+      <div class="pred" id="pred"><span>Before next pay</span><b id="pNext">—</b><span id="pNextD"></span><span class="pe">End of month</span><b id="pEnd">—</b></div>
+    </div>
     <div class="sum">
-      <div><span id="l1">Income</span><b id="sIn">—</b></div>
-      <div><span id="l2">Expenses</span><b id="sOut">—</b></div>
-      <div><span id="l3">Kept aside</span><b id="sBuf">—</b></div>
+      <div><span id="l1">Next pay</span><b id="sIn">—</b></div>
+      <div><span id="l2">Bills before it</span><b id="sOut">—</b></div>
+      <div><span id="l3">Keep aside</span><b id="sBuf">—</b></div>
     </div>
     <button class="hl" id="balBtn" type="button"></button>
   </section>
@@ -145,7 +158,7 @@ const now=new Date(),TY=now.getFullYear(),TM=now.getMonth(),TD=now.getDate();
 const todayStr=TY+'-'+p2(TM+1)+'-'+p2(TD);
 let cur=TY+'-'+p2(TM+1);
 let tab='in',editing=null,undoSnap=null,toastT=null,ansT=null;
-let S={currency:'$',buffer:0,remind:'day0',bal:null,debts:[],dplan:{strategy:'avalanche',extra:0},recurring:{in:[],out:[]},months:{}};
+let S={currency:'$',buffer:0,remind:'day0',bal:null,ok:{},debts:[],dplan:{strategy:'avalanche',extra:0},recurring:{in:[],out:[]},months:{}};
 let view='group';try{view=localStorage.getItem('canispend-view')||'group'}catch(e){}
 
 const money=v=>{const n=Math.round(v*100)/100;const s=Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});return (n<0?'−':'')+S.currency+s};
@@ -173,7 +186,11 @@ function daysIn(x,y,m0){
   return out;
 }
 /* every payment in month k: {x,where,kind,day,amt} */
-function entries(kind,k){
+const ekey=e=>e.x.id+'@'+(e.day?e.k+'-'+p2(e.day):e.k);
+const isOk=e=>S.ok[ekey(e)]!=null;
+const eT=e=>{if(!e.day)return null;const [y,m0]=YM(e.k);return Date.UTC(y,m0,e.day)};
+function entries(kind,k){return entries0(kind,k).map(e=>(e.k=k,e))}
+function entries0(kind,k){
   const [y,m0]=YM(k),out=[];
   for(const x of S.recurring[kind]){const ds=daysIn(x,y,m0);
     if(ds===null)out.push({x,where:'r',kind,day:null,amt:+x.amt||0});
@@ -187,65 +204,76 @@ function entries(kind,k){
 const addM=(k,n)=>{let [y,m0]=YM(k);m0+=n;y+=Math.floor(m0/12);m0=((m0%12)+12)%12;return y+'-'+p2(m0+1)};
 const mLabel=k=>{const [y,m0]=YM(k);return mShort(m0)+' '+y};
 const rateIn=(d,k)=>d.promo&&k<=d.promo?0:(+d.apr||0);
-function simulate(strategy){
-  const ds=S.debts.map(d=>({d,bal:Math.max(0,+d.bal||0)})),sched={},payoff={};
-  const pool0=S.debts.reduce((s,d)=>s+(+d.min||0),0)+Math.max(0,+S.dplan.extra||0);
-  let interest=0,k=todayK,i=0;
+const minAt=(d,k)=>d.promo&&k>d.promo&&+d.min2>0?+d.min2:(+d.min||0);
+function simulate(strategy,extraOv){
+  const extra=Math.max(0,extraOv!=null?extraOv:(+S.dplan.extra||0));
+  const ds=S.debts.map(d=>({d,bal:Math.max(0,+d.bal||0)})),sched={},payoff={},atPromoEnd={};
+  let interest=0,k=todayK,i=0,pool0=0;
   for(;i<600;i++,k=addM(k,1)){
     const act=ds.filter(o=>o.bal>0.005);if(!act.length)break;
     for(const o of act){const it=o.bal*rateIn(o.d,k)/1200;o.bal+=it;interest+=it}
-    let pool=pool0;const pay={};
-    for(const o of act){const p=Math.min(+o.d.min||0,o.bal,pool);o.bal-=p;pool-=p;pay[o.d.id]=p}
+    let pool=S.debts.reduce((s,d)=>s+minAt(d,k),0)+extra;if(!i)pool0=pool;
+    const pay={};
+    for(const o of act){const p=Math.min(minAt(o.d,k),o.bal,pool);o.bal-=p;pool-=p;pay[o.d.id]=p}
     const order=act.filter(o=>o.bal>0.005).sort(strategy==='snowball'
       ?(a,b)=>a.bal-b.bal
       :(a,b)=>(rateIn(b.d,k)-rateIn(a.d,k))||((a.d.promo||'9999')<(b.d.promo||'9999')?-1:(a.d.promo||'9999')>(b.d.promo||'9999')?1:a.bal-b.bal));
     for(const o of order){if(pool<=0.004)break;const p=Math.min(pool,o.bal);o.bal-=p;pool-=p;pay[o.d.id]+=p}
     sched[k]=pay;
+    for(const o of ds)if(o.d.promo===k)atPromoEnd[o.d.id]=Math.max(0,o.bal);
     for(const o of act)if(o.bal<=0.005&&!payoff[o.d.id]){o.bal=0;payoff[o.d.id]=k}
   }
+  for(const o of ds)if(o.d.promo&&o.d.promo>=todayK&&atPromoEnd[o.d.id]==null)atPromoEnd[o.d.id]=0;
   const done=ds.every(o=>o.bal<=0.005);
-  return {sched,payoff,interest,done,end:done&&i?addM(todayK,i-1):null,months:i,pool:pool0};
+  return {sched,payoff,interest,done,end:done&&i?addM(todayK,i-1):null,months:i,pool:pool0,atPromoEnd,extra};
+}
+/* smallest extra per month that clears every 0% card before its offer ends (with this method) */
+function extraToClearPromos(strategy){
+  const pr=S.debts.filter(d=>d.promo&&d.promo>=todayK&&(+d.bal||0)>0);if(!pr.length)return null;
+  const ok=x=>{const s=simulate(strategy,x);return pr.every(d=>(s.atPromoEnd[d.id]||0)<1)};
+  let hi=S.debts.reduce((s,d)=>s+(+d.bal||0),0);if(!ok(hi))return null;let lo=0;
+  if(ok(0))return 0;
+  for(let n=0;n<30;n++){const m=(lo+hi)/2;if(ok(m))hi=m;else lo=m}
+  return Math.ceil(hi);
 }
 let planMemo=null,planKey='';
 function plan(){const key=JSON.stringify([S.debts,S.dplan,todayK]);if(key!==planKey){planKey=key;planMemo=simulate(S.dplan.strategy)}return planMemo}
 const total=(kind,k)=>entries(kind,k).reduce((t,e)=>t+e.amt,0);
-/* money math. Without a starting balance: this month's income − expenses − cushion.
-   With one: balance + what's still to come in − what's still to pay, carried month to month. */
-function plain(k){const inc=total('in',k),out=total('out',k),buf=+S.buffer||0;return {mode:'plain',inc,out,buf,left:inc-out-buf}}
+/* ----- money math: only ticked (confirmed) payments change real money ----- */
 const D1=864e5,todayT=Date.UTC(TY,TM,TD),todayK=todayStr.slice(0,7);
-/* dated payments of a kind with t1 < date <= t2 */
-function evs(kind,t1,t2){
-  const out=[],a=new Date(t1),b=new Date(t2);let y=a.getUTCFullYear(),m0=a.getUTCMonth();
-  while(y*12+m0<=b.getUTCFullYear()*12+b.getUTCMonth()){
-    const k=y+'-'+p2(m0+1);
-    for(const e of entries(kind,k)){if(e.day==null)continue;const t=Date.UTC(y,m0,e.day);if(t>t1&&t<=t2)out.push({e,t})}
-    m0++;if(m0>11){m0=0;y++}
+const sgn=e=>e.kind==='in'?e.amt:-e.amt;
+function plain(k){const inc=total('in',k),out=total('out',k),buf=+S.buffer||0;return {mode:'plain',inc,out,buf,left:inc-out-buf}}
+function allIn(fromK,toK){const r=[];for(let k=fromK;k<=toK;k=addM(k,1))for(const kind of ['in','out'])for(const e of entries(kind,k))r.push(e);return r}
+/* real = start + ticked payments; prediction = real minus unticked bills before the next unticked pay */
+function state(viewK){
+  const b=S.bal,bp=b&&pd(b.date),buf=+S.buffer||0;
+  let base,fromK,fromT,ts,refT,refK;
+  if(bp&&b.date<=todayStr&&viewK===todayK){base=+b.amt||0;fromK=addM(b.date.slice(0,7),-1);fromT=bp.t;ts=+b.ts||0;refT=todayT;refK=todayK}
+  else{base=0;fromK=viewK;const [y,m0]=YM(viewK);fromT=Date.UTC(y,m0,1);ts=-1;refK=viewK;refT=viewK===todayK?todayT:fromT}
+  const list=allIn(fromK,addM(refK,2)),[ry,rm0]=YM(refK),mEnd=Date.UTC(ry,rm0,dim(ry,rm0));
+  let real=base;const pend=[];
+  for(const e of list){
+    const v=S.ok[ekey(e)];
+    if(v!=null){if(v>ts&&(base!==0||ts>=0||e.k===viewK))real+=sgn(e);continue}
+    const t=eT(e);
+    if(t==null){if(e.k<=refK&&e.k>=fromK.slice(0,7)&&(ts<0?e.k===viewK:e.k>=b.date.slice(0,7)))pend.push({e,t:null})}
+    else if(t>=fromT&&(ts>=0||e.k===viewK))pend.push({e,t});
   }
-  return out.sort((p,q)=>p.t-q.t);
+  pend.sort((p,q)=>(p.t??0)-(q.t??0));
+  const next=pend.find(p=>p.e.kind==='in'&&p.t!=null)||null;
+  const until=next?Math.max(next.t,refT):refT+31*D1;
+  const billL=pend.filter(p=>p.e.kind==='out'&&(p.t==null||p.t<until));
+  const bills=billL.reduce((s,p)=>s+p.e.amt,0);
+  const end=real+pend.filter(p=>p.t==null||p.t<=mEnd).reduce((s,p)=>s+sgn(p.e),0);
+  return {mode:ts>=0?'now':'month',real,next,bills,buf,predNext:real-bills,end,safe:real-bills-buf,pend};
 }
-const sumE=l=>l.reduce((s,v)=>s+(v.e?v.e.amt:v.amt),0);
-/* real money right now: starting balance + pay that has actually arrived − bills that came out */
-function nowState(){
-  const b=S.bal,bp=b&&pd(b.date);if(!bp||b.date>todayStr)return null;
-  const inc=b.inc||[],extra=k=>dueOn(b.date).filter(e=>e.kind===k&&!inc.includes(e.x.id));
-  const later=todayT>bp.t,buf=+S.buffer||0;
-  const have=(+b.amt||0)+sumE(evs('in',bp.t,todayT))-sumE(evs('out',bp.t,todayT))+(later?sumE(extra('in')):0)-sumE(extra('out'));
-  const pend=!later?extra('in').map(e=>({e,t:todayT})):[];
-  const next=[...pend,...evs('in',todayT,todayT+70*D1)][0]||null;
-  const until=next?next.t:todayT+31*D1;
-  const bills=evs('out',todayT,until-D1);
-  const [y,m0]=YM(todayK),mEnd=Date.UTC(y,m0,dim(y,m0));
-  const undated=entries('out',todayK).filter(e=>e.day==null);
-  const end=have+sumE(pend)+sumE(evs('in',todayT,mEnd))-sumE(evs('out',todayT,mEnd))-sumE(undated);
-  return {have,bills:sumE(bills),billList:bills,next,buf,safe:have-sumE(bills)-buf,end};
-}
+function nowState(){return S.bal&&S.bal.date<=todayStr?state(todayK):null}
 function totals(k=cur){
   const ns=nowState();
-  if(!ns||k<todayK)return plain(k);
-  if(k===todayK)return {mode:'now',...ns,left:ns.safe};
-  let end=ns.end,[y,m0]=YM(todayK),start=0,inc=0,out=0;
-  for(let i=0;i<240;i++){m0++;if(m0>11){m0=0;y++}const kk=y+'-'+p2(m0+1);
-    start=end;inc=total('in',kk);out=total('out',kk);end=start+inc-out;if(kk===k)break}
+  if(!ns||k<todayK)return state(k);
+  if(k===todayK)return ns;
+  let end=ns.end,start=0,inc=0,out=0;
+  for(let kk=addM(todayK,1);kk<=k;kk=addM(kk,1)){start=end;inc=total('in',kk);out=total('out',kk);end=start+inc-out}
   return {mode:'future',start,inc,out,buf:+S.buffer||0,end,left:end-(+S.buffer||0)};
 }
 function dueOn(date){
@@ -262,26 +290,29 @@ function when(x,k){
 
 function render(){
   $('mlabel').textContent=mName(cur);
-  const t=totals();
-  $('left').textContent=money(t.left);
-  $('hero').classList.toggle('neg',t.left<0);
-  const bp=S.bal&&pd(S.bal.date),dl=t=>{const d=new Date(t);return mShort(d.getUTCMonth())+' '+d.getUTCDate()};
-  if(t.mode==='now'){
-    $('heroL').textContent='Safe to spend right now';
-    $('l1').textContent='In account now';$('sIn').textContent=money(t.have);
-    $('l2').textContent='Bills before next pay';$('sOut').textContent=money(t.bills);
-    $('l3').textContent='Next pay';$('sBuf').textContent=t.next?dl(t.next.t)+' +'+money(t.next.e.amt):'none set';
-    $('fill').style.width=(t.have>0?Math.min(100,Math.max(0,(t.bills+t.buf)/t.have*100)):100)+'%';
-    $('balBtn').textContent='Expected by month end: '+money(t.end)+(t.buf?' · keeping '+money(t.buf)+' aside':'')+' · Update balance ›';
+  const t=totals(),bp=S.bal&&pd(S.bal.date),dl=x=>{const d=new Date(x);return mShort(d.getUTCMonth())+' '+d.getUTCDate()};
+  if(t.mode==='future'){
+    $('heroL').textContent='Expected to have at month end';$('left').textContent=money(t.end);$('heroS').textContent='Projection — nothing to confirm yet';
+    $('pNext').textContent=money(t.start);$('pred').firstElementChild.textContent='Starts with';$('pNextD').textContent='carried over';
+    $('pEnd').textContent=money(t.end-t.buf);$('pred').querySelector('.pe').textContent='Spendable';
+    $('l1').textContent='Income';$('sIn').textContent=money(t.inc);$('l2').textContent='Expenses';$('sOut').textContent=money(t.out);
+    $('l3').textContent='Keep aside';$('sBuf').textContent=money(t.buf);
+    $('hero').classList.toggle('neg',t.end-t.buf<0);
+    $('balBtn').textContent=bp?'Update balance ›':'Set how much money you have now ›';
   }else{
-    const L=t.mode==='plain'?['Left to spend this month','Income','Expenses','Kept aside']:['Left this month (projected)','Start + income','Expenses','Keep at least'];
-    $('heroL').textContent=L[0];$('l1').textContent=L[1];$('l2').textContent=L[2];$('l3').textContent=L[3];
-    $('sIn').textContent=money(t.mode==='future'?t.start+t.inc:t.inc);$('sOut').textContent=money(t.out);$('sBuf').textContent=money(t.buf);
-    const have=t.mode==='plain'?t.inc:Math.max(0,t.start)+t.inc;
-    $('fill').style.width=(have>0?Math.min(100,Math.max(0,(t.out+t.buf)/have*100)):0)+'%';
-    $('balBtn').textContent=!bp?'Set how much money you have now, for a real number ›'
-      :t.mode==='future'?'Projected: starts with '+money(t.start)+' carried over · Update balance ›'
-      :'Past month — showing income minus expenses ›';
+    $('heroL').textContent=t.mode==='now'?'Your money now (confirmed)':'Confirmed this month';
+    $('left').textContent=money(t.real);
+    $('heroS').textContent=t.mode==='now'?'Starting balance + what you ticked':'Ticked money in − ticked expenses';
+    $('pred').firstElementChild.textContent='Before next pay';$('pred').querySelector('.pe').textContent='End of month';
+    $('pNext').textContent=money(t.predNext);$('pNext').classList.toggle('neg',t.predNext<0);
+    $('pNextD').textContent=t.next?(t.next.t<todayT&&cur===todayK?'pay '+dl(t.next.t)+' not ticked yet':'next pay '+dl(t.next.t)):'no pay set';
+    $('pEnd').textContent=money(t.end);$('pEnd').classList.toggle('neg',t.end<0);
+    $('l1').textContent='Next pay';$('sIn').textContent=t.next?'+'+money(t.next.e.amt):'—';
+    $('l2').textContent='Bills before it';$('sOut').textContent=money(t.bills);
+    $('l3').textContent='Keep aside';$('sBuf').textContent=money(t.buf);
+    $('hero').classList.toggle('neg',t.predNext-t.buf<0);
+    $('balBtn').textContent=t.mode==='now'?'Started from '+money(+S.bal.amt||0)+' on '+mShort(bp.m0)+' '+bp.d+' · Update balance ›'
+      :bp?'Past month — showing only what was ticked here ›':'Set how much money you have now, for a real balance ›';
   }
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
   $('pane').innerHTML=tab==='set'?setPane():tab==='debt'?debtPane():listPane(tab);
@@ -291,36 +322,35 @@ function render(){
 
 /* due today + next 7 days, from today's real date */
 function renderDue(){
-  const rows=[],k0=TY+'-'+p2(TM+1),nx=new Date(TY,TM+1,1),k1=nx.getFullYear()+'-'+p2(nx.getMonth()+1);
-  const t0=Date.UTC(TY,TM,TD),t7=t0+7*864e5;
-  for(const k of [k0,k1])for(const kind of ['out','in'])for(const e of entries(kind,k)){
-    if(e.day==null)continue;const [y,m0]=YM(k),t=Date.UTC(y,m0,e.day);
-    if(t>=t0&&t<=t7)rows.push({t,e,m0})}
+  const b=S.bal,from=b&&b.date<=todayStr?pd(b.date).t:Date.UTC(TY,TM,1),t7=todayT+7*D1,rows=[];
+  for(const e of allIn(addM(todayK,-1),addM(todayK,1))){const t=eT(e);if(t==null||isOk(e))continue;if(t>=from&&t<=t7)rows.push({t,e})}
   rows.sort((a,b)=>a.t-b.t||(a.e.kind==='out'?-1:1));
   const el=$('due');el.hidden=!rows.length;if(!rows.length)return;
-  el.innerHTML='<h2>Coming up this week</h2>'+rows.map(r=>`<p><span class="${r.t===t0?'today':''}">${r.t===t0?'Today':esc(mShort(r.m0)+' '+new Date(r.t).getUTCDate())}</span><span>${esc(r.e.x.name||'Untitled')}</span><span class="a ${r.e.kind==='in'?'pos':''}">${r.e.kind==='in'?'+':'−'}${esc(money(r.e.amt))}</span></p>`).join('');
+  el.innerHTML='<h2>To confirm — tick when it happens</h2>'+rows.map(r=>{const late=r.t<todayT,tl=r.t===todayT;
+    return `<p><input type="checkbox" data-ok="${esc(ekey(r.e))}" aria-label="Confirm ${esc(r.e.x.name||'')}"><span class="${late?'late':tl?'today':''}">${late?'Late · ':''}${tl?'Today':esc(mShort(new Date(r.t).getUTCMonth())+' '+new Date(r.t).getUTCDate())}</span><span>${esc(r.e.x.name||'Untitled')}</span><span class="a ${r.e.kind==='in'?'pos':''}">${r.e.kind==='in'?'+':'−'}${esc(money(r.e.amt))}</span></p>`}).join('');
 }
 
-function row(e,dated){
-  const x=e.x,key=`${e.where}|${e.kind}|${esc(x.id)}`;
-  if(e.where==='d'){const badge=dated?`<span class="dt">${e.day?esc(mShort(YM(cur)[1]))+'<b>'+e.day+'</b>':'<b>–</b>no day'}</span>`:'';
-    return `<li><button class="ed" data-ed="${key}">${badge}<span class="n">${esc(x.name)}<em>From your debt plan${e.day?'':' · add a due day'}</em></span><span class="a">${esc(money(e.amt))}</span></button><span style="width:44px"></span></li>`}
-  const n=e.where==='r'&&!dated?(daysIn(x,...YM(cur))||[1]).length:1;
-  const badge=dated?`<span class="dt">${e.day?esc(mShort(YM(cur)[1]))+'<b>'+e.day+'</b>':'<b>–</b>no day'}</span>`:'';
-  const each=n>1?' · '+esc(money(e.amt))+' each':'';
-  return `<li><button class="ed" data-ed="${key}">${badge}<span class="n">${esc(x.name||'Untitled')}<em>${esc(when(x,cur))}${each}</em></span><span class="a">${esc(money(e.amt*n))}</span></button><button class="x" aria-label="Delete ${esc(x.name||'item')}" data-del="${key}">×</button></li>`;
+function row(e){
+  const x=e.x,key=`${e.where}|${e.kind}|${esc(x.id)}`,ok=isOk(e);
+  const badge=`<span class="dt">${e.day?esc(mShort(YM(e.k)[1]))+'<b>'+e.day+'</b>':'<b>–</b>no day'}</span>`;
+  const sub=e.where==='d'?'From your debt plan'+(e.day?'':' · add a due day'):when(x,e.k);
+  const done=ok?(e.kind==='in'?' · received ✓':' · paid ✓'):'';
+  return `<li class="${ok?'ok':''}"><label class="cb"><input type="checkbox" data-ok="${esc(ekey(e))}" ${ok?'checked':''} aria-label="${e.kind==='in'?'Received':'Paid'}: ${esc(x.name||'item')}"></label><button class="ed" data-ed="${key}">${badge}<span class="n">${esc(x.name||'Untitled')}<em>${esc(sub)}${done}</em></span><span class="a">${esc(money(e.amt))}</span></button>${e.where==='d'?'<span style="width:44px;flex:none"></span>':`<button class="x" aria-label="Delete ${esc(x.name||'item')}" data-del="${key}">×</button>`}</li>`;
 }
 function listPane(kind){
   const isIn=kind==='in',E=entries(kind,cur);
-  let list;
+  let list;const byD=(a,b)=>a.day==null?1:b.day==null?-1:a.day-b.day;
   if(view==='group'){
-    const rec=S.recurring[kind],one=M(cur)[kind];
-    list=`<h3>Repeating</h3><ul>${rec.length?rec.map(x=>row({x,where:'r',kind,amt:+x.amt||0},false)).join(''):`<li class="empty">Nothing repeating yet${isIn?' — add your regular pay here.':' — add rent, phone, insurance here.'}</li>`}</ul>
-    <h3>One time in ${esc(mName(cur))}</h3><ul>${one.length?one.map(x=>row({x,where:'m',kind,amt:+x.amt||0},false)).join(''):'<li class="empty">Nothing extra this month.</li>'}</ul>${(()=>{const dl=E.filter(e=>e.where==='d');return dl.length?`<h3>Debt payments (from the Debts tab)</h3><ul>${dl.map(e=>row(e,false)).join('')}</ul>`:''})()}`;
+    const sec=(t,l,empty)=>`<h3>${t}</h3><ul>${l.length?l.sort(byD).map(row).join(''):`<li class="empty">${empty}</li>`}</ul>`;
+    const dl=E.filter(e=>e.where==='d');
+    list=sec('Repeating',E.filter(e=>e.where==='r'),isIn?'Nothing repeating yet — add your regular pay here.':'Nothing repeating yet — add rent, phone, insurance here.')
+      +sec('One time in '+esc(mName(cur)),E.filter(e=>e.where==='m'),'Nothing extra this month.')
+      +(dl.length?sec('Debt payments (from the Debts tab)',dl,''):'');
   }else{
     const dir=view==='asc'?1:-1,s=[...E].sort((a,b)=>a.day==null?1:b.day==null?-1:(a.day-b.day)*dir);
-    list=`<ul>${s.length?s.map(e=>row(e,true)).join(''):'<li class="empty">Nothing this month.</li>'}</ul>`;
+    list=`<ul>${s.length?s.map(row).join(''):'<li class="empty">Nothing this month.</li>'}</ul>`;
   }
+  const tick=E.filter(isOk).reduce((t,e)=>t+e.amt,0);
   return `<form class="add" id="addF">
     <input id="nName" type="text" placeholder="${isIn?'Source (e.g. Client A)':'Expense (e.g. Rent)'}" aria-label="Name" required>
     <input id="nAmt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Amount" aria-label="Amount each time" required>
@@ -343,13 +373,41 @@ function listPane(kind){
     <div class="full"><button class="btn" type="submit" id="sub">Add ${isIn?'income':'expense'}</button><button class="btn sec" type="button" id="cancel" hidden>Cancel</button><button class="btn sec" type="button" id="rem" hidden>Add calendar reminder</button></div>
   </form>
   <div class="bar2"><span class="lab">${esc(mName(cur))}</span><select id="view" aria-label="Sort">
-    <option value="group" ${view==='group'?'selected':''}>Repeating, then one-time</option>
+    <option value="group" ${view==='group'?'selected':''}>Grouped by type</option>
     <option value="asc" ${view==='asc'?'selected':''}>By date — earliest first</option>
     <option value="desc" ${view==='desc'?'selected':''}>By date — latest first</option></select></div>
   ${list}
-  <div class="tot"><span>Total ${isIn?'money in':'expenses'}</span><span>${esc(money(E.reduce((t,e)=>t+e.amt,0)))}</span></div>`;
+  <div class="tot"><span>Total ${isIn?'money in':'expenses'}</span><span>${esc(money(E.reduce((t,e)=>t+e.amt,0)))}</span></div>
+  <div class="tot" style="font-weight:400;padding-top:0"><span>${isIn?'Received (ticked)':'Paid (ticked)'}</span><span>${esc(money(tick))}</span></div>
+  <p class="note">Tick the box when money actually arrives or leaves. Only ticked items change your real balance.</p>`;
 }
 let editDebt=null;
+function adviceBox(pl,other,ns,target){
+  const st=S.dplan.strategy,ds=S.debts.filter(d=>(+d.bal||0)>0);if(!ds.length)return '';
+  const pay=pl.sched[todayK]||{},minNow=ds.reduce((s,d)=>s+minAt(d,todayK),0),ex=+S.dplan.extra||0,out=[];
+  const why=d=>st==='snowball'?'it has the smallest balance ('+money(+d.bal||0)+'), so it\'s gone soonest and its payment rolls to the next card'
+    :(rateIn(d,todayK)>0?'it has the highest interest rate right now ('+(+d.apr||0)+'%), so every extra dollar saves the most':'all your cards are at 0% right now, so it ends its offer first');
+  out.push(`<li><b>Pay the minimum on every card</b> — ${esc(money(minNow))} in total. Never miss one: a late payment can cancel a 0% offer.</li>`);
+  if(target){
+    out.push(ex>0
+      ?`<li><b>Put your extra ${esc(money(ex))} on ${esc(target.name||'this card')}</b> — ${esc(why(target))}. This month pay it <b>${esc(money(pay[target.id]||0))}</b> in total.</li>`
+      :(()=>{const s50=simulate(st,50);const save=pl.interest-s50.interest,mo=pl.months-s50.months;
+        return `<li><b>Your extra is $0.</b> Adding just ${esc(money(50))} a month to <b>${esc(target.name||'this card')}</b> (${esc(why(target))}) would save about ${esc(money(Math.max(0,save)))} interest${mo>0?' and finish '+mo+' month'+(mo>1?'s':'')+' sooner':''}.</li>`})());
+  }
+  for(const d of ds){
+    if(!d.promo||d.promo<todayK)continue;
+    const left=pl.atPromoEnd[d.id]||0,after=+d.apr||0,mins=minAt(d,addM(d.promo,1));
+    const months=(YM(d.promo)[0]*12+YM(d.promo)[1])-(TY*12+TM)+1,need=(+d.bal||0)/months;
+    if(left<1)out.push(`<li class="pos"><b>${esc(d.name||'0% card')}</b>: your plan clears it before the 0% ends (${esc(mLabel(d.promo))}). ✓</li>`);
+    else out.push(`<li><b>${esc(d.name||'0% card')}</b>: 0% ends after ${esc(mLabel(d.promo))}. With this plan about <b>${esc(money(left))}</b> will still be owed, then costing about <b>${esc(money(left*after/1200))}/month</b> at ${esc(after)}%. From then on pay at least ${esc(money(mins))}/month${+d.min2>0?'':' (add the new minimum in the card if it changes)'}. To clear it in time instead, pay about ${esc(money(need))}/month on it from now.</li>`);
+  }
+  const need=extraToClearPromos(st);
+  if(need!=null&&need>ex)out.push(`<li><b>To clear every 0% card before its offer ends</b> with ${st==='snowball'?'Snowball':'Avalanche'}, raise your extra to about <b>${esc(money(need))}/month</b>.</li>`);
+  const diff=other.interest-pl.interest;
+  if(other.done&&pl.done&&Math.abs(diff)>=1)out.push(`<li>${st==='snowball'?'Avalanche':'Snowball'} would ${diff>0?'cost '+esc(money(diff))+' more':'save '+esc(money(-diff))} in interest${other.end!==pl.end?' and finish '+esc(mLabel(other.end)):''}. ${diff>0?'Your choice is the cheaper one.':st==='snowball'?'Snowball costs a bit more but gives quicker wins — fine if it keeps you going.':''}</li>`);
+  if(ns&&ns.safe>0&&target)out.push(`<li>You have ${esc(money(ns.safe))} safe to spend before your next pay. Anything extra you send to <b>${esc(target.name||'it')}</b> now shortens the plan — keep some for surprises.</li>`);
+  return `<div class="balbox adv"><h2>What to do this month (${st==='snowball'?'Snowball':'Avalanche'})</h2><ul class="advl">${out.join('')}</ul></div>`;
+}
 function debtPane(){
   const pl=plan(),ds=S.debts,tot=ds.reduce((s,d)=>s+(+d.bal||0),0),orig=ds.reduce((s,d)=>s+Math.max(+d.orig||0,+d.bal||0),0);
   const other=simulate(S.dplan.strategy==='snowball'?'avalanche':'snowball'),ns=nowState();
@@ -360,7 +418,7 @@ function debtPane(){
     const po=pl.payoff[d.id],thisM=(pl.sched[todayK]||{})[d.id]||0,pr=d.promo&&d.promo>=todayK;
     let promo='';
     if(pr){const left=(YM(d.promo)[0]*12+YM(d.promo)[1])-(TY*12+TM)+1,need=(+d.bal||0)/left;
-      promo=`<em class="${po&&po<=d.promo?'pos':'warn'}">0% until end of ${esc(mLabel(d.promo))}, then ${esc(+d.apr||0)}%. To clear it in time pay ${esc(money(need))}/month${po&&po<=d.promo?' — your plan does ✓':' — your plan won\'t; the rest starts costing interest'}.</em>`}
+      promo=`<em class="${po&&po<=d.promo?'pos':'warn'}">0% until end of ${esc(mLabel(d.promo))}, then ${esc(+d.apr||0)}%${+d.min2>0?' and min '+esc(money(+d.min2)):''}. To clear it in time pay ${esc(money(need))}/month${po&&po<=d.promo?' — your plan does ✓':' — your plan won\'t; the rest starts costing interest'}.</em>`}
     return `<li><button class="ed" data-dedit="${esc(d.id)}"><span class="dt"><b>${i+1}</b></span><span class="n">${esc(d.name||'Debt')}<em>${esc(money(+d.bal||0))} · ${pr?'0% now':esc((+d.apr||0)+'%')} · min ${esc(money(+d.min||0))}${d.day?' on the '+ord(d.day):''}</em><em>${(+d.bal||0)<=0?'Paid off ✓':'Paid off: '+(po?esc(mLabel(po)):'not within 50 years')} · this month pay ${esc(money(thisM))}</em>${promo}</span></button><button class="x" aria-label="Delete ${esc(d.name||'debt')}" data-ddel="${esc(d.id)}">×</button></li>`}).join('');
   const minSum=ds.reduce((s,d)=>s+(+d.min||0),0);
   return `${ds.length?`<div class="balbox">
@@ -377,6 +435,7 @@ function debtPane(){
     <p class="note" style="margin:8px 0 0">Minimums total ${esc(money(minSum))}. When a debt is paid off, its payment rolls into the next one.<br>${st==='snowball'?'Avalanche':'Snowball'} would be: ${other.done?'debt-free '+esc(mLabel(other.end))+', about '+esc(money(other.interest))+' interest':'not paid off in 50 years'}.</p>
     ${ns&&target&&ns.safe>0?`<p class="note pos" style="margin:8px 0 0">Safe to spend right now is ${esc(money(ns.safe))}. Any part of it you send to <b>${esc(target.name||'your target debt')}</b> on top of the plan pays it off sooner — keep some for surprises. After paying, update the debt's balance here and your bank balance in Settings.</p>`:''}
   </div>
+  ${adviceBox(pl,other,ns,target)}
   <h3>Pay in this order</h3><ul>${lines}</ul>`:'<p class="note">Add each card or loan below. The app will plan the fastest way to pay them off and count the payments as expenses for you.</p>'}
   <form class="add" id="debtF" style="margin-top:16px">
     <h3 class="full" style="margin:0">${editDebt?'Edit debt':'Add a debt'}</h3>
@@ -388,13 +447,14 @@ function debtPane(){
     <label class="lab" for="dDay">Due day of month</label><label class="lab" for="dPromo">0% offer ends (last month)</label>
     <input id="dDay" type="number" inputmode="numeric" min="1" max="31" placeholder="e.g. 15">
     <input id="dPromo" type="month" aria-label="0% offer last month">
+    <div class="full opt" id="oMin2"><label class="lab" for="dMin2">Minimum payment after the 0% ends (if different)</label><input id="dMin2" type="number" inputmode="decimal" step="0.01" min="0" placeholder="optional"></div>
     <p class="note full" style="margin:0">For a 0% card, put the rate it goes to after the offer in APR. Leave the offer date empty if there is none.</p>
     <div class="full"><button class="btn" type="submit">${editDebt?'Save changes':'Add debt'}</button>${editDebt?'<button class="btn sec" type="button" id="dCancel">Cancel</button>':''}</div>
   </form>`;
 }
 function fillDebt(){
   const d=editDebt&&S.debts.find(x=>x.id===editDebt);if(!d){editDebt=null;return}
-  $('dName').value=d.name||'';$('dBal').value=d.bal;$('dApr').value=d.apr||'';$('dMin').value=d.min||'';$('dDay').value=d.day||'';$('dPromo').value=d.promo||'';
+  $('dName').value=d.name||'';$('dBal').value=d.bal;$('dApr').value=d.apr||'';$('dMin').value=d.min||'';$('dDay').value=d.day||'';$('dPromo').value=d.promo||'';$('dMin2').value=d.min2||'';
   $('debtF').classList.add('editing');
 }
 function setPane(){
@@ -432,9 +492,9 @@ function setPane(){
 
 /* starting point: items due on the 'as of' day — already in the balance or not */
 function bDueList(){
-  const d=$('bDate').value,list=dueOn(d),el=$('bDue');
-  const was=S.bal&&S.bal.date===d?S.bal.inc||[]:null;
-  el.innerHTML=list.length?'<p class="note" style="margin:12px 0 2px">Due that day — tick the ones already in this balance:</p>'+list.map(e=>`<label class="chk"><input type="checkbox" data-bi="${esc(e.x.id)}" ${!was||was.includes(e.x.id)?'checked':''}>${esc(e.x.name||'Untitled')} · ${e.kind==='in'?'+':'−'}${esc(money(e.amt))}</label>`).join(''):'';
+  const d=$('bDate').value||todayStr,p=pd(d),el=$('bDue');if(!p){el.innerHTML='';return}
+  const list=allIn(addM(d.slice(0,7),-1),d.slice(0,7)).filter(e=>{const t=eT(e);return !isOk(e)&&(t==null?e.k===d.slice(0,7):t<=p.t&&t>=Date.UTC(p.y,p.m0,1))});
+  el.innerHTML=list.length?'<p class="note" style="margin:12px 0 2px">Not ticked yet this month — tick the ones already included in this balance:</p>'+list.map(e=>`<label class="chk"><input type="checkbox" data-bi="${esc(ekey(e))}" ${eT(e)!=null?'checked':''}>${esc(e.x.name||'Untitled')} · ${e.day?esc(mShort(p.m0)+' '+e.day)+' · ':''}${e.kind==='in'?'+':'−'}${esc(money(e.amt))}</label>`).join(''):'';
 }
 /* ----- form: add / edit ----- */
 const lastFreq={in:'once',out:'once'};
@@ -512,6 +572,11 @@ async function giveIcs(list,name){
 }
 
 /* ----- events ----- */
+document.addEventListener('change',e=>{
+  const k=e.target.dataset&&e.target.dataset.ok;if(!k)return;
+  const before=snap();if(e.target.checked)S.ok[k]=Date.now();else delete S.ok[k];
+  save();render();toast(e.target.checked?'Confirmed':'Unticked',before);
+});
 const hideAns=()=>{clearTimeout(ansT);$('ans').className='ans'};
 $('balBtn').onclick=()=>{tab='set';editing=null;render();$('balF').scrollIntoView({block:'start'});setTimeout(()=>$('bAmt').focus(),50)};
 $('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);
@@ -522,13 +587,14 @@ $('pane').addEventListener('submit',e=>{
   if(e.target.id==='debtF'){e.preventDefault();
     const n=v=>Math.max(0,parseFloat(v)||0),before=snap(),old=editDebt&&S.debts.find(x=>x.id===editDebt);
     const bal=n($('dBal').value),d={id:old?old.id:uid(),name:$('dName').value.trim(),bal:Math.round(bal*100)/100,apr:n($('dApr').value),min:Math.round(n($('dMin').value)*100)/100,
-      day:$('dDay').value?Math.min(31,Math.max(1,parseInt($('dDay').value))):null,promo:/^\d{4}-\d{2}$/.test($('dPromo').value)?$('dPromo').value:null,orig:Math.max(old?+old.orig||0:0,bal)};
+      day:$('dDay').value?Math.min(31,Math.max(1,parseInt($('dDay').value))):null,promo:/^\d{4}-\d{2}$/.test($('dPromo').value)?$('dPromo').value:null,min2:Math.round(n($('dMin2').value)*100)/100||null,orig:Math.max(old?+old.orig||0:0,bal)};
     if(old)S.debts[S.debts.indexOf(old)]=d;else S.debts.push(d);
     editDebt=null;save();render();toast(old?'Debt updated':'Debt added',before);return}
   if(e.target.id==='balF'){e.preventDefault();
     const a=parseFloat($('bAmt').value);if(isNaN(a)){$('bAmt').reportValidity();return}
     const before=snap(),d=$('bDate').value||todayStr;
-    S.bal={amt:Math.round(a*100)/100,date:d,inc:[...document.querySelectorAll('[data-bi]:checked')].map(c=>c.dataset.bi)};
+    for(const c of document.querySelectorAll('[data-bi]:checked'))S.ok[c.dataset.bi]=0;
+    S.bal={amt:Math.round(a*100)/100,date:d,ts:Date.now()};
     cur=d.slice(0,7);save();render();toast('Starting point saved',before);window.scrollTo({top:0});return}
   if(e.target.id!=='addF')return;e.preventDefault();
   const before=snap(),f=$('nFreq').value;
@@ -578,36 +644,23 @@ $('undo').onclick=()=>{if(undoSnap){merge(JSON.parse(undoSnap));undoSnap=null;ed
 $('askF').onsubmit=e=>{
   e.preventDefault();
   const a=parseFloat($('askAmt').value);if(!(a>0))return;
-  const what=$('askWhat').value.trim(),el=$('ans'),ns=nowState();
+  const what=$('askWhat').value.trim(),el=$('ans'),ns=nowState()||state(todayK);
   $('askF').reset();document.activeElement&&document.activeElement.blur();
   const on=what?' on '+esc(what):'',dl=t=>{const d=new Date(t);return mShort(d.getUTCMonth())+' '+d.getUTCDate()};
-  let yes=false,addDate=defDate(),addK=cur;
-  if(ns){
-    const cash=ns.have-ns.buf,nx=ns.next?` Your next pay (${esc(money(ns.next.e.amt))}) comes ${esc(dl(ns.next.t))}.`:'';
-    addDate=todayStr;addK=todayK;
-    if(a<=ns.safe){yes=true;
-      el.className='ans yes';
-      el.innerHTML=`<b>Yes, you can.</b> You have ${esc(money(ns.have))} now. After ${esc(money(a))}${on} you'd have <b>${esc(money(ns.have-a))}</b>${ns.bills?', and the '+esc(money(ns.bills))+' of bills before your next pay are still covered':''}.`;
-    }else if(a<=cash){
-      el.className='ans no';
-      el.innerHTML=`<b>No — not safely.</b> You have ${esc(money(ns.have))} now, but ${esc(money(ns.bills))} of bills are due before your next pay. Spending ${esc(money(a))}${on} means <b>${esc(money(a-Math.max(0,ns.safe)))} of those bills would go on credit</b>.${nx}`;
-    }else{
-      el.className='ans no';
-      el.innerHTML=`<b>No, you don't have it.</b> You only have ${esc(money(Math.max(0,ns.have)))}${ns.buf?' (keeping '+esc(money(ns.buf))+' aside)':''} right now. To spend ${esc(money(a))}${on} you'd have to put <b>${esc(money(a-Math.max(0,cash)+ns.bills))} on credit (debt)</b>${ns.bills?': '+esc(money(a-Math.max(0,cash)))+' now, and '+esc(money(ns.bills))+' later for the bills due before your next pay':''}.${nx}`;
-    }
-  }else{
-    const t=totals(),after=t.left-a;
-    if(after>=0){yes=true;el.className='ans yes';
-      el.innerHTML=`<b>Yes, you can.</b> You have ${esc(money(t.left))} left this month. After ${esc(money(a))}${on} you'd still have <b>${esc(money(after))}</b>.`}
-    else{el.className='ans no';
-      el.innerHTML=`<b>No, you can't.</b> You only have ${esc(money(Math.max(0,t.left)))} left this month. You'd need <b>${esc(money(a-Math.max(0,t.left)))} on credit (debt)</b>. <span class="note">Set your current balance in Settings for a real-time answer.</span>`}
-  }
-  if(yes){el.insertAdjacentHTML('beforeend','<br><button class="btn" id="spend">Add it as an expense</button>');
-    $('spend').onclick=ev=>{ev.stopPropagation();const before=snap();M(addK).out.push({id:uid(),name:what||'Spending',amt:Math.round(a*100)/100,date:addDate});save();hideAns();render();toast('Added to expenses',before)}}
+  const nx=ns.next?` Your next pay (${esc(money(ns.next.e.amt))}) is ${esc(dl(ns.next.t))}.`:'';
+  const cash=ns.real-ns.buf,noBal=!nowState()?' <span class="note">Set your current balance in Settings for a true answer.</span>':'';
+  let yes=false;
+  if(a<=ns.safe){yes=true;el.className='ans yes';
+    el.innerHTML=`<b>Yes, you can.</b> You have ${esc(money(ns.real))} confirmed. After ${esc(money(a))}${on} you'd have <b>${esc(money(ns.real-a))}</b>${ns.bills?', and the '+esc(money(ns.bills))+' of bills before your next pay are still covered':''}.${noBal}`}
+  else if(a<=cash){el.className='ans no';
+    el.innerHTML=`<b>No — not safely.</b> You have ${esc(money(ns.real))} confirmed, but ${esc(money(ns.bills))} of bills are due before your next pay. Spending ${esc(money(a))}${on} means <b>${esc(money(a-Math.max(0,ns.safe)))} of those bills would go on credit</b>.${nx}${noBal}`}
+  else{el.className='ans no';
+    el.innerHTML=`<b>No, you don't have it.</b> You only have ${esc(money(Math.max(0,ns.real)))} confirmed${ns.buf?' (keeping '+esc(money(ns.buf))+' aside)':''}. To spend ${esc(money(a))}${on} you'd have to put <b>${esc(money(a-Math.max(0,cash)+ns.bills))} on credit (debt)</b>${ns.bills?': '+esc(money(a-Math.max(0,cash)))+' now, and '+esc(money(ns.bills))+' later for bills before your next pay':''}.${nx}${noBal}`}
+  if(yes){el.insertAdjacentHTML('beforeend','<br><button class="btn" id="spend">I spent it — add as paid expense</button>');
+    $('spend').onclick=ev=>{ev.stopPropagation();const before=snap(),x={id:uid(),name:what||'Spending',amt:Math.round(a*100)/100,date:todayStr};
+      M(todayK).out.push(x);S.ok[x.id+'@'+todayK+'-'+p2(TD)]=Date.now();save();hideAns();render();toast('Added and ticked as paid',before)}}
   clearTimeout(ansT);ansT=setTimeout(()=>{el.classList.add('fade');ansT=setTimeout(hideAns,400)},8000);
 };
-document.addEventListener('pointerdown',e=>{if($('ans').className!=='ans'&&!e.target.closest('#ans')&&!e.target.closest('#askF'))hideAns()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)hideAns()});
 
 /* ----- storage: this device only ----- */
 const KEY='canispend';
@@ -615,9 +668,10 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(S));$('store').textC
 function merge(d){
   if(!d||typeof d!=='object')return false;
   S={currency:typeof d.currency==='string'?d.currency:'$',buffer:+d.buffer||0,remind:['day0','day1','day2'].includes(d.remind)?d.remind:'day0',
-     bal:d.bal&&pd(d.bal.date)&&!isNaN(+d.bal.amt)?{amt:+d.bal.amt,date:d.bal.date,inc:Array.isArray(d.bal.inc)?d.bal.inc:[]}:null,
+     bal:d.bal&&pd(d.bal.date)&&!isNaN(+d.bal.amt)?{amt:+d.bal.amt,date:d.bal.date,ts:+d.bal.ts||0}:null,
      recurring:{in:Array.isArray(d.recurring?.in)?d.recurring.in:[],out:Array.isArray(d.recurring?.out)?d.recurring.out:[]},
      months:d.months&&typeof d.months==='object'?d.months:{},
+     ok:d.ok&&typeof d.ok==='object'?d.ok:{},
      debts:Array.isArray(d.debts)?d.debts.filter(x=>x&&x.id):[],
      dplan:{strategy:d.dplan&&d.dplan.strategy==='snowball'?'snowball':'avalanche',extra:Math.max(0,+(d.dplan&&d.dplan.extra)||0)}};
   for(const k of ['in','out'])for(const x of S.recurring[k])if(!x.freq)x.freq='monthly';
